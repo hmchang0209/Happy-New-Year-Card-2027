@@ -42,7 +42,7 @@ main{padding:18px 4vw;gap:6vw}header{margin-bottom:10px}h1{font-size:34px}p{marg
 <div class="row settings"><label><input type="checkbox" id="bold"> 加粗</label><label>正文 <select id="align"><option value="left">靠左</option><option value="center">居中</option><option value="right">靠右</option></select></label><button type="button" id="inspect">预览信纸</button></div>
 <details><summary>让豆包工作帮我写</summary><textarea id="prompt" readonly>我想给【称呼】做跨年贺卡。两张照片是【画面一】和【画面二】。我们之间的故事是【一件小事】。请写两句照片配文，各不超过14字，再写三行信，每行不超过15字。结尾留一个明年的小约定，不要套话、不编造事实。</textarea><button id="copy">复制提示词</button></details>
 </fieldset>
-<div class="row"><button id="play" class="main">看我的贺卡</button><button id="mp4">导出 14 秒视频</button><button id="save">保存互动网页</button></div>
+<div class="row"><button id="play" class="main">看我的贺卡</button><label>视频规格<select id="quality"><option value="4k">4K · 2160×3840</option><option value="hd">1080P · 1080×1920</option><option value="draft">480P · 480×854</option></select></label><button id="mp4">导出 14 秒视频</button><button id="save">保存互动网页</button></div>
 <div id="status" role="status" aria-live="polite">正在准备夜景…</div>
 </aside>
 <section id="stage"><iframe id="card" title="竖版贺卡预览" sandbox="allow-scripts allow-same-origin"></iframe><p id="hint">点「相簿」左右滑动 · 点「读信」看祝福 · 片尾轻触夜空放烟花</p></section>
@@ -84,7 +84,7 @@ async function show(auto=false){
  status(sample?'当前为 AI 示例照片，可换成 2 到 8 张自己的照片。':'照片只在本机处理。保存的网页会包含这些照片，转发前请确认。');return win
 }
 function square(image,sx,sy,w,h){
- let n=Math.min(w,h),c=document.createElement('canvas');c.width=c.height=Math.min(1080,Math.round(n));let g=c.getContext('2d');g.fillStyle='#111';g.fillRect(0,0,c.width,c.height);g.drawImage(image,sx+(w-n)/2,sy+(h-n)/2,n,n,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.92)
+ let n=Math.min(w,h),c=document.createElement('canvas');c.width=c.height=Math.min(1600,Math.round(n));let g=c.getContext('2d');g.fillStyle='#111';g.fillRect(0,0,c.width,c.height);g.drawImage(image,sx+(w-n)/2,sy+(h-n)/2,n,n,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.92)
 }
 async function boot(){
  takeCopy(window.cardCopy);demo=examples.slice();
@@ -117,7 +117,7 @@ function packVideo(packets,config,w,h,fps,viewCount){
  let md=full('mdhd',0,zero(8),u(scale),u(duration),half(0x55c4),half(0));
  let hd=full('hdlr',0,u(0),str('vide'),zero(12),str('VideoHandler\0'));
  let vm=full('vmhd',1,zero(8)),dt=box('dinf',full('dref',0,u(1),full('url ',1)));
- let avc=box('avc1',zero(6),half(1),zero(16),half(w),half(h),u(4718592),u(4718592),u(0),half(1),zero(32),half(24),half(65535),box('avcC',new Uint8Array(config)),box('pasp',u(1281),u(1280)));
+ let avc=box('avc1',zero(6),half(1),zero(16),half(w),half(h),u(4718592),u(4718592),u(0),half(1),zero(32),half(24),half(65535),box('avcC',new Uint8Array(config)),box('pasp',u(w===480?1281:1),u(w===480?1280:1)));
  let keys=packets.flatMap((p,i)=>p.key?[u(i+1)]:[]);
  let table=box('stbl',full('stsd',0,u(1),avc),full('stts',0,u(1),u(N),u(unit)),full('stss',0,u(keys.length),...keys),full('stsc',0,u(1),u(1),u(N),u(1)),full('stsz',0,u(0),u(N),...packets.map(p=>u(p.data.length))),full('stco',0,u(1),u(ft.length+8)));
  // Pre-encoded local AAC-LC, 48 kHz mono, with one slot per photograph.
@@ -138,9 +138,10 @@ function packVideo(packets,config,w,h,fps,viewCount){
 }
 async function renderVideo(view,progress){
  if(!window.VideoEncoder||!window.VideoFrame)throw Error('请在支持视频导出的新版电脑浏览器中打开，或保存互动网页');
- const width=480,height=854,fps=30,frames=420;
- const settings={codec:'avc1.42001f',width,height,framerate:fps,bitrate:11500000,latencyMode:'realtime',avc:{format:'avc'}};
- if(!(await VideoEncoder.isConfigSupported(settings)).supported)throw Error('这台设备不支持 H.264 导出，可保存互动网页');
+ const fps=30,frames=420;
+ const [width,height,codec,bitrate]=({'4k':[2160,3840,'avc1.640033',52000000],hd:[1080,1920,'avc1.640028',16000000],draft:[480,854,'avc1.42001f',11500000]})[$('quality').value];
+ const settings={codec,width,height,framerate:fps,bitrate,latencyMode:'realtime',avc:{format:'avc'}};
+ if(!(await VideoEncoder.isConfigSupported(settings)).supported)throw Error('本机不支持所选视频规格，请手动选择较小尺寸，或保存互动网页');
  let error=null,packets=[],config;
  const output=(chunk,meta)=>{if(meta?.decoderConfig?.description)config=meta.decoderConfig.description;let data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);packets.push({data,key:chunk.type==='key',pts:chunk.timestamp})};
  const enc=new VideoEncoder({output,error:e=>error=e});enc.configure(settings);
@@ -158,10 +159,10 @@ async function renderVideo(view,progress){
 
 $('mp4').onclick=async()=>{
  if(recording)return;recording=true;
- const list=['form','play','mp4','save'];list.forEach(id=>$(id).disabled=true);
+ const list=['form','play','mp4','save','quality'];list.forEach(id=>$(id).disabled=true);
  try{let v=await show();if(!v)return;$('card').style.pointerEvents='none';
  const file=await renderVideo(v,n=>status('生成视频中　'+n+'%　请保持页面打开'));
- saveFile(file,'给'+$('to').value+'的跨年贺卡.mp4');status('视频已生成，14 秒，竖屏版，含时钟、转动、倒数和烟花音效。请在下载列表中查看。')}
+ saveFile(file,'给'+$('to').value+'的跨年贺卡.mp4');status('视频已生成，'+$('quality').selectedOptions[0].text+'，14 秒，含时钟、转动、倒数和烟花音效。请在下载列表中查看。')}
  catch(e){status(e.message)}finally{recording=false;list.forEach(id=>$(id).disabled=false);$('card').style.pointerEvents=''}
 };
 boot().catch(e=>status(e.message))
